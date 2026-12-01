@@ -4,8 +4,10 @@ import useInputRules from "@/useInputRules";
 import WithInputRules from "@/WithInputRules";
 import { render, renderHook } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import Login from "./components/Login";
+import rules from "./constants/rules";
 
 describe("Form", () => {
   it("should render the form inside the document", () => {
@@ -94,5 +96,35 @@ describe("react-form-rules", () => {
     expect(codeBox.getAttribute("data-error")).toEqual("false");
     expect(emailHelperText.textContent).toEqual("");
     expect(codeHelperText.textContent).toEqual("");
+  });
+  it("should revalidate when rules change", async () => {
+    const TestComponent = () => {
+      const [isEmail, setIsEmail] = useState(false);
+      const { ref, error, helperText } = useInputRules({
+        rules: isEmail ? rules.email : rules.required,
+      });
+
+      return (
+        <>
+          <input ref={ref} defaultValue="test" />
+          <span data-testid="error">{String(error)}</span>
+          <span data-testid="helper">{helperText}</span>
+          <button onClick={() => setIsEmail(true)}>Change rules</button>
+        </>
+      );
+    };
+
+    const screen = render(
+      <Form>
+        <TestComponent />
+      </Form>,
+    );
+
+    expect(screen.getByTestId("error").textContent).toBe("false");
+
+    await userEvent.click(screen.getByRole("button"));
+
+    expect(screen.getByTestId("error").textContent).toBe("true");
+    expect(screen.getByTestId("helper").textContent).toBe("Email is not valid");
   });
 });

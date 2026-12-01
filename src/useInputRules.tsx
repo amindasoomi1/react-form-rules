@@ -1,75 +1,81 @@
 import { Rules } from "@/types";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormRulesContext } from "./Context";
 import randomID from "./randomID";
 import runValidation from "./runValidation";
 
-// Task #1: Validate on submit or change or blur
-// Task #2: Async rules
-
 type Config = {
   rules: Rules;
-  // validateOn?: ("blur" | "change" | "submit")[];
 };
 
-export default function useInputRules({
-  rules,
-}: // validateOn = ["submit"],
-Config) {
+type El = HTMLInputElement | HTMLTextAreaElement;
+
+export default function useInputRules({ rules }: Config) {
+  const nodeRef = useRef<El | null>(null);
+  const obRef = useRef<MutationObserver | null>(null);
+  const lastValid = useRef<boolean | null>(null);
+
   const { setFormControl, removeFormControl } = useFormRulesContext();
-  //   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [helperText, setHelperText] = useState<string | null>(null);
 
-  const hasError = useMemo(() => {
-    return !!rules.length && error && helperText !== null;
-  }, [rules, error, helperText]);
+  const latest = useRef({ rules, setFormControl, removeFormControl });
+  latest.current = { rules, setFormControl, removeFormControl };
 
-  // const isBlur = useMemo(() => {
-  //   return validateOn.includes("blur");
-  // }, [validateOn]);
-  // const isChange = useMemo(() => {
-  //   return validateOn.includes("change");
-  // }, [validateOn]);
-  // const isSubmit = useMemo(() => {
-  //   return validateOn.includes("submit");
-  // }, [validateOn]);
-  //   const isAsync = useCallback((fn: Function) => {
-  //     const AsyncFunction = async function () {}.constructor;
-  //     return fn instanceof AsyncFunction;
-  //   }, []);
+  const hasError = !!rules.length && error && helperText !== null;
 
-  const handleValidate = useCallback(
-    (node: HTMLInputElement | HTMLTextAreaElement) => {
-      const id = node.id;
-      const value = node.value;
-      const helperText = runValidation(value, rules);
-      const valid = helperText === null;
-      setHelperText(helperText);
-      setFormControl?.(id, valid, () => setError(!valid));
+  const handleValidate = useCallback((node: El) => {
+    const { rules, setFormControl } = latest.current;
+    const text = runValidation(node.value, rules);
+    const valid = text === null;
+
+    setHelperText(text);
+    if (lastValid.current !== valid) {
+      lastValid.current = valid;
+      setFormControl?.(node.id, valid, () => setError(!valid));
+    }
+  }, []);
+
+  const unregister = useCallback(() => {
+    const node = nodeRef.current;
+    if (!node) return;
+    obRef.current?.disconnect();
+    obRef.current = null;
+    latest.current.removeFormControl?.(node.id);
+    lastValid.current = null;
+    nodeRef.current = null;
+  }, []);
+
+  const register = useCallback(
+    (node: El) => {
+      nodeRef.current = node;
+      node.id ||= randomID();
+      handleValidate(node);
+
+      const ob = new MutationObserver(() => handleValidate(node));
+      ob.observe(node, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+        attributeFilter: ["value"],
+      });
+      obRef.current = ob;
     },
-    [rules, setFormControl]
+    [handleValidate],
   );
 
   const inputRef = useCallback(
-    (node: HTMLInputElement | HTMLTextAreaElement | null) => {
-      if (!node) return;
-      node.id ||= randomID();
-      const id = node.id;
-      handleValidate(node);
-      const ob = new MutationObserver(() => handleValidate(node));
-      ob.observe(node, { attributes: true, childList: true, subtree: true });
-      return () => {
-        ob.disconnect();
-        removeFormControl?.(id);
-      };
+    (node: El | null) => {
+      if (node) register(node);
+      else unregister();
+      return unregister;
     },
-    [handleValidate, removeFormControl]
+    [register, unregister],
   );
 
-  return {
-    ref: inputRef,
-    error: hasError,
-    helperText,
-  };
+  useEffect(() => {
+    if (nodeRef.current) handleValidate(nodeRef.current);
+  }, [rules, handleValidate]);
+
+  return { ref: inputRef, error: hasError, helperText };
 }

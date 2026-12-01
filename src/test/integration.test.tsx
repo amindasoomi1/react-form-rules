@@ -109,7 +109,13 @@ describe("react-form-rules", () => {
           <input ref={ref} defaultValue="test" />
           <span data-testid="error">{String(error)}</span>
           <span data-testid="helper">{helperText}</span>
-          <button onClick={() => setIsEmail(true)}>Change rules</button>
+          <button
+            data-testid="change-rules"
+            type="button"
+            onClick={() => setIsEmail(true)}
+          >
+            Change rules
+          </button>
         </>
       );
     };
@@ -117,12 +123,18 @@ describe("react-form-rules", () => {
     const screen = render(
       <Form>
         <TestComponent />
+        <button data-testid="submit" type="submit">
+          Submit
+        </button>
       </Form>,
     );
 
+    await userEvent.click(screen.getByTestId("submit"));
+
     expect(screen.getByTestId("error").textContent).toBe("false");
 
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByTestId("change-rules"));
+    await userEvent.click(screen.getByTestId("submit"));
 
     expect(screen.getByTestId("error").textContent).toBe("true");
     expect(screen.getByTestId("helper").textContent).toBe("Email is not valid");

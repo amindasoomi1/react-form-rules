@@ -21,7 +21,7 @@ export default function Form({
   const setFormControl = (
     key: string,
     value: boolean,
-    callback?: VoidFunction
+    callback?: VoidFunction,
   ) => {
     formControlsRef.current[key] = { value, callback };
   };
@@ -58,7 +58,7 @@ export default function Form({
     onError?.(e);
   };
   return (
-    <form onSubmit={handleSubmit} {...props}>
+    <form role="form" onSubmit={handleSubmit} {...props}>
       <FormRulesContext.Provider value={{ setFormControl, removeFormControl }}>
         {children}
       </FormRulesContext.Provider>
